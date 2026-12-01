@@ -1,0 +1,46 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>리무브 원</title><link rel="stylesheet" href="common.css"></head><body><main id="app"></main>
+<script>
+/* 리무브 원: 1~8 카드 중 2장을 내고, 모두의 2장을 본 뒤 1장을 뺀다. 남은 카드 중 아무와도 겹치지 않는 가장 작은 수가 승리 */
+const GAME={key:'dp-remove-one',title:'리무브 <b>원</b>',sub:'데블스 플랜 시즌 2 감옥 매치 팬메이드 · 2~8명',min:3,
+  defaults:{rounds:9},setup:[['rounds','라운드',1,30]],
+  rules:['모두 1~8 카드를 한 벌씩 들고 시작합니다.','매 라운드 각자 카드 2장을 몰래 골라 동시에 공개합니다.','모두의 2장을 본 뒤, 각자 그중 1장을 몰래 빼고(Remove One) 남은 1장을 동시에 공개합니다.',
+    '남은 카드 중 <b>아무와도 겹치지 않는 가장 작은 수</b>를 낸 사람이 승리하고 그 숫자만큼 점수를 얻습니다. 유일한 수가 없으면 무승부.',
+    '낸 2장은 버려집니다. 손에 카드가 2장 미만이 되면 1~8 한 벌을 다시 받습니다.','마지막 라운드 뒤 점수가 가장 높은 사람이 우승, 가장 낮은 사람이 탈락입니다.'],
+  start(){S.players.forEach(p=>{p.hand=[1,2,3,4,5,6,7,8];p.score=0});Object.assign(S,{round:1,hist:[]});this.newRound()},
+  newRound(){Object.assign(S,{turn:0,two:S.players.map(()=>[]),keep:S.players.map(()=>null),sel:[],step:1});go('pass')},
+  result(){const k=S.keep,cnt={};k.forEach(v=>cnt[v]=(cnt[v]||0)+1);const u=Object.keys(cnt).map(Number).filter(v=>cnt[v]===1).sort((a,b)=>a-b);
+    const w=u.length?k.indexOf(u[0]):-1;return{cnt,w,val:w<0?0:u[0]}},
+  view(){const c=S.cfg,L=`${S.round} / ${c.rounds} 라운드 · ${S.step===1?'1단계: 2장 내기':'2단계: 1장 빼기'}`,p=S.players[S.turn];
+    if(S.screen==='pass')return passView(S.turn,L,S.step===1?'카드 2장 고르기':'뺄 카드 고르기','pick')+this.board();
+    if(S.screen==='pick'){
+      if(S.step===1)return `<div class="card"><p class="mute">${L}</p><h2>${nm(S.turn)} — 낼 카드 2장</h2><div class="grid">${[1,2,3,4,5,6,7,8].map(v=>`<button data-act="card" data-v="${v}" class="${S.sel.includes(v)?'sel':''}" ${p.hand.includes(v)?'':'disabled'}>${v}</button>`).join('')}</div>
+        <button class="wide" data-act="ok" ${S.sel.length===2?'':'disabled'}>${S.sel.length===2?S.sel.join(', ')+' 내고 화면 가리기':'2장을 고르세요'}</button></div>`;
+      const t=S.two[S.turn];return `<div class="card"><p class="mute">${L}</p><h2>${nm(S.turn)} — 어떤 카드를 <b>남길까요</b>?</h2>${this.twos()}
+        <div class="grid">${t.map(v=>`<button data-act="card" data-v="${v}" class="${S.sel[0]===v?'sel':''}">${v} 남기기</button>`).join('')}</div>
+        <button class="wide" data-act="ok" ${S.sel.length===1?'':'disabled'}>${S.sel.length?S.sel[0]+' 남기고 화면 가리기':'남길 카드를 고르세요'}</button></div>`}
+    if(S.screen==='wait')return `<div class="card c"><p class="mute">${L}</p><h2>모두 골랐어요</h2><button class="wide" data-act="show">동시 공개</button></div>`;
+    if(S.screen==='two')return `<div class="card"><p class="mute">${L}</p><h2>모두가 낸 2장</h2>${this.twos()}<button class="wide" data-act="step2">1장 빼러 가기</button></div>`;
+    if(S.screen==='res'){const r=this.result(),o=S.keep.map((v,i)=>i).sort((a,b)=>S.keep[a]-S.keep[b]);
+      return `<div class="card"><p class="mute">${S.round} / ${c.rounds} 라운드 결과</p><div class="big">${r.w<0?'유일한 수 없음':`${nm(r.w)} +${r.val}`}</div>
+      <ol class="res">${o.map(i=>`<li class="${i===r.w?'win':r.cnt[S.keep[i]]>1?'dup':''}"><span>${nm(i)} <span class="mute">(${S.two[i].join('·')} 중)</span></span><b>${S.keep[i]}</b></li>`).join('')}</ol>
+      <button class="wide" data-act="next">${S.round>=c.rounds?'최종 결과':'다음 라운드'}</button></div>`+this.board()}
+    if(S.screen==='end'){const sc=S.players.map(p=>p.score),hi=Math.max(...sc),lo=Math.min(...sc);
+      return `<div class="card c"><p class="mute">최종 결과</p><div class="big">🏆 ${S.players.map((p,i)=>i).filter(i=>sc[i]===hi).map(nm).join(', ')}</div>
+      <p>탈락: ${S.players.map((p,i)=>i).filter(i=>sc[i]===lo).map(nm).join(', ')} (${lo}점)</p><button class="wide" data-act="again">같은 멤버로 다시</button></div>`+this.board()}
+  },
+  twos(){return `<ul class="res">${S.players.map((p,i)=>`<li><span>${nm(i)}</span><b>${S.two[i].join(' · ')}</b></li>`).join('')}</ul>`},
+  board(){return scoreboard('점수판',p=>p.score,p=>`${p.score}점 <span class="mute">· 남은 카드 ${p.hand.length}장</span>`)},
+  act(a,d){const p=S.players[S.turn];
+    if(a==='pick')return go('pick');
+    if(a==='card'){const v=+d.v;if(S.step===1){S.sel=S.sel.includes(v)?S.sel.filter(x=>x!==v):S.sel.length<2?S.sel.concat(v):S.sel}else S.sel=[v];return render()}
+    if(a==='ok'){if(S.step===1){S.two[S.turn]=S.sel.slice().sort((x,y)=>x-y);p.hand=p.hand.filter(v=>!S.sel.includes(v))}else S.keep[S.turn]=S.sel[0];
+      S.sel=[];S.turn++;return go(S.turn<S.players.length?'pass':'wait')}
+    if(a==='show')return go(S.step===1?'two':'res');
+    if(a==='step2'){S.step=2;S.turn=0;return go('pass')}
+    if(a==='next'){const r=this.result();if(r.w>=0)S.players[r.w].score+=r.val;
+      S.players.forEach(q=>{if(q.hand.length<2)q.hand=[1,2,3,4,5,6,7,8]});
+      if(S.round>=S.cfg.rounds)return go('end');S.round++;return this.newRound()}
+    if(a==='again')return this.start();
+  }};
+</script><script src="base.js"></script></body></html>
